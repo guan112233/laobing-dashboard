@@ -168,11 +168,8 @@ const RAW = [{"key":"合肥大区|合肥|吴涛|132","region":"合肥大区","of
     if(k==='收入增长量')return (v>0?'+':'')+fmtMoney(v);
     return fmtNum(v);
   }
-  // 大区按「本区老兵综合均位均值」升序（越小越好）；公司均值行始终置底
-  const REGIONS=[...new Set(RAW.map(d=>d.region))].sort((a,b)=>{
-    const av=r=>{const p=RAW.filter(d=>d.region===r);return p.reduce((s,d)=>s+(d.comp_avg??99),0)/p.length;};
-    return av(a)-av(b);
-  });
+  // 大区保持原始顺序（用于顶部筛选按钮）；表格行按当前所选月份动态排序
+  const REGIONS=[...new Set(RAW.map(d=>d.region))];
   const regionN=r=>RAW.filter(d=>d.region===r).length;
   let region='',sortKey='comp_rank',sortAsc=true,selKey=null,cmpKey=null;
 
@@ -220,7 +217,21 @@ const RAW = [{"key":"合肥大区|合肥|吴涛|132","region":"合肥大区","of
   const rAvgAt=(r,k,mi)=>regionAvgM[r]?.[k]?.[mi], cAvgAt=(k,mi)=>companyAvgM[k]?.[mi];
   function renderRegTable(){
     let h=`<thead><tr><th>大区 / 范围</th>${DIMKEYS.map(k=>`<th>${k}<br><small>权重 ${Math.round(weightOf(k)*100)}%</small></th>`).join('')}</tr></thead><tbody>`;
-    const showRegions=region?[region]:REGIONS; // 选中大区时只显示该大区，全部时展开
+    // 大区按当前月份「7项指标综合表现」排序（每指标大区均值在各大区中的名次求和，越小越好），
+    // 切月份顺序随之真实变化；"全部均值"时按 comp_avg 综合均位。
+    const rankAt=(r,mi)=>{
+      let s=0;
+      DIMKEYS.forEach(k=>{
+        const vals=REGIONS.map(rr=>regionAvgM[rr]?.[k]?.[mi]);
+        const mine=vals[REGIONS.indexOf(r)];
+        if(mine==null){s+=REGIONS.length+1;return;} // 无值视为该项最差
+        const better=vals.filter(v=>v!=null&&v>mine).length; // 我之上的大区数
+        s+=better+1;
+      });
+      return s;
+    };
+    const rankOf=r=>regMonth<0?avg(MI.map(mi=>rankAt(r,mi))):rankAt(r,regMonth);
+    const showRegions=region?[region]:[...REGIONS].sort((a,b)=>rankOf(a)-rankOf(b));
     showRegions.forEach(r=>{
       h+=`<tr data-r="${r}" class="${region===r?'on':''}"><td>${r}</td>`;
       DIMKEYS.forEach(k=>{
