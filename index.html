@@ -141,7 +141,7 @@ footer{text-align:center;color:#a0a8b3;font-size:10.5px;margin-top:18px}
     <div class="tblwrap"><table id="tbl"><thead><tr>
       <th data-s="comp_rank">名次</th><th>大区</th><th>营业所</th><th>线路</th><th>姓名</th>
       <th data-s="p5">P5</th><th data-s="p6">P6</th><th data-s="p7">P7</th><th data-s="p8">P8</th><th data-s="p9">P9</th>
-      <th data-s="comp_avg">综合</th>
+      
     </tr></thead><tbody id="tbody"></tbody></table></div>
   </div>
   <div class="panel" id="panel"></div>
@@ -168,7 +168,11 @@ const RAW = [{"key":"合肥大区|合肥|吴涛|132","region":"合肥大区","of
     if(k==='收入增长量')return (v>0?'+':'')+fmtMoney(v);
     return fmtNum(v);
   }
-  const REGIONS=[...new Set(RAW.map(d=>d.region))];
+  // 大区按「本区老兵综合均位均值」升序（越小越好）；公司均值行始终置底
+  const REGIONS=[...new Set(RAW.map(d=>d.region))].sort((a,b)=>{
+    const av=r=>{const p=RAW.filter(d=>d.region===r);return p.reduce((s,d)=>s+(d.comp_avg??99),0)/p.length;};
+    return av(a)-av(b);
+  });
   const regionN=r=>RAW.filter(d=>d.region===r).length;
   let region='',sortKey='comp_rank',sortAsc=true,selKey=null,cmpKey=null;
 
@@ -264,13 +268,12 @@ const RAW = [{"key":"合肥大区|合肥|吴涛|132","region":"合肥大区","of
   function renderTable(){
     const a=filtered();
     document.getElementById('cnt').textContent=`全员 ${a.length} 人`;
-    if(!a.length){document.getElementById('tbody').innerHTML='<tr><td colspan="11" class="empty">本范围无人员</td></tr>';return;}
+    if(!a.length){document.getElementById('tbody').innerHTML='<tr><td colspan="10" class="empty">本范围无人员</td></tr>';return;}
     document.getElementById('tbody').innerHTML=a.map(d=>`<tr data-key="${d.key}" class="${d.winner?'win':''} ${selKey===d.key?'sel':''}">
       <td><span class="rank-badge ${rCls(d.comp_rank)}">${d.comp_rank}</span></td>
       <td>${d.region}</td><td>${d.office}</td><td>${d.line}</td>
       <td><b>${d.name}</b>${d.winner?'<span class="tag-win">获奖</span>':''}</td>
-      ${MONTHS.map(m=>`<td>${d[m.toLowerCase()]}</td>`).join('')}
-      <td>${d.comp_avg.toFixed(1)}</td></tr>`).join('');
+      ${MONTHS.map(m=>`<td>${d[m.toLowerCase()]}</td>`).join('')}</tr>`).join('');
   }
 
   function strength(d,n){
@@ -301,7 +304,7 @@ const RAW = [{"key":"合肥大区|合肥|吴涛|132","region":"合肥大区","of
       const len=Math.max(5,(maxRank-avg+1)/maxRank*100);
       const tag=st.strong.includes(x.k)?'<span class="chip2 strong">领先</span>':(st.weak.includes(x.k)?'<span class="chip2 weak">短板</span>':'');
       h+=`<div class="dim2"><div class="row"><div class="nm">${x.k} <small>${(w*100).toFixed(0)}%</small>${tag}</div>
-        <div class="track"><div class="fill" style="width:${len}%;background:${st.strong.includes(x.k)?'#1e9c5a':(st.weak.includes(x.k)?'#e8382d':'#7fa8ea')}"></div></div>
+        <div class="track"><div class="fill" style="width:${len}%;background:#7fa8ea"></div></div>
         <div class="val">均位 ${avg.toFixed(1)}</div></div>
         <div class="real">个人 P9：<b>${fmtDimVal(x.k,p9)}</b> ${relTag(x.k,p9,d.region)}${benchLine(x.k,p9,x.dim)}</div></div>`;
     });
@@ -311,7 +314,7 @@ const RAW = [{"key":"合肥大区|合肥|吴涛|132","region":"合肥大区","of
     DIMKEYS.forEach(k=>{
       const dim=d.dims[k];if(!dim)return;
       const vals=dim.vals||[];
-      h+=`<tr><td title="${k}">${k}</td>${vals.map(v=>`<td class="${k==='收入增长率'?pctCls(v):''}">${fmtDimVal(k,v)}</td>`).join('')}</tr>`;
+      h+=`<tr><td title="${k}">${k}</td>${vals.map(v=>`<td>${fmtDimVal(k,v)}</td>`).join('')}</tr>`;
       // 分月均值：每月显示该月老兵的大区均值/公司均值，不再固定取 P9
       const dRegion=d.region;
       h+=`<tr class="avg"><td>　└ ${dRegion.replace('大区','').replace('办事处','IC')}大区 / 公司均值</td>${MI.map(mi=>{
